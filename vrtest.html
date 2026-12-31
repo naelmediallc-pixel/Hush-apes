@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VR test</title>
+<button id="go" style="font-size:2em">Test VR</button><p id="msg" style="font:1.5em sans-serif"></p>
+<script>
+go.onclick=async()=>{try{
+ const s=await navigator.xr.requestSession('immersive-vr');
+ msg.textContent='VR request worked on this site.';s.end();
+}catch(e){msg.textContent=e.name+': '+e.message}};
+</script>
