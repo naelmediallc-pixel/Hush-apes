@@ -1,0 +1,235 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hush Apes</title>
+<style>body{margin:0;background:#17231f;color:#f2eedc;font:18px/1.5 system-ui;padding:8vmin;max-width:34em}h1{font-size:3em;margin:0}button{font:inherit;font-weight:700;background:#f4c430;color:#17231f;border:0;padding:.7em 1.4em;cursor:pointer}canvas{display:none}</style>
+<h1>Hush Apes</h1>
+<p>Survive as long as you can. The centre is safe. Each of the four sections has its own monster with its own rule. Contains blood and horror.</p>
+<p>Push off the floor and walls with your hands to move. Hold grip to grab and throw. Right stick turns. Clear some space around you first.</p>
+<p>Friends on the same room code play together. <input id="code" placeholder="room code" maxlength="12" style="font:inherit;width:9em"></p><button id="go">Enter VR</button> <small>version 6</small><p id="msg"></p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const R=new T.WebGLRenderer({antialias:false});R.xr.enabled=true;R.setSize(innerWidth,innerHeight);document.body.append(R.domElement);
+const S=new T.Scene();S.background=new T.Color(0x010203);S.fog=new T.Fog(0x010203,3,16);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,60),rig=new T.Group();rig.add(cam);S.add(rig);
+const amb=new T.HemisphereLight(0x8fb4d0,0x1a120a,.3);S.add(amb);
+function surface(kind){const c=document.createElement('canvas');c.width=c.height=256;const q=c.getContext('2d'),R_=Math.random;
+q.fillStyle='#ccc';q.fillRect(0,0,256,256);for(let i=0;i<5000;i++){const v=R_()*255|0;q.fillStyle=`rgba(${v},${v},${v},.22)`;q.fillRect(R_()*256,R_()*256,1+R_()*4,1+R_()*4)}
+for(let i=0;i<14;i++){q.fillStyle=kind=='metal'?'rgba(120,55,20,.35)':'rgba(30,25,20,.18)';q.beginPath();q.ellipse(R_()*256,R_()*256,5+R_()*30,5+R_()*45,0,0,7);q.fill()}
+q.fillStyle='#4a4540';
+if(kind=='brick')for(let y=0;y<256;y+=32){q.fillRect(0,y,256,3);for(let x=(y/32%2)*32;x<256;x+=64)q.fillRect(x,y,3,32)}
+if(kind=='wood'){for(let x=0;x<256;x+=43)q.fillRect(x,0,3,256);q.fillRect(0,0,256,14);q.fillRect(0,242,256,14)}
+if(kind=='metal')for(let x=10;x<256;x+=59)for(let y=10;y<256;y+=59){q.beginPath();q.arc(x,y,4,0,7);q.fill()}
+if(kind=='concrete')for(let i=0;i<256;i+=128){q.fillRect(0,i,256,2);q.fillRect(i,0,2,256)}
+const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t}
+const TX={concrete:surface('concrete'),brick:surface('brick'),wood:surface('wood'),metal:surface('metal')};
+const mat=(c,t=TX.concrete)=>new T.MeshPhongMaterial({color:c,map:t,bumpMap:t,bumpScale:.012,shininess:12,specular:0x222222}),solids=[];
+function mesh(g,c,x,y,z,p=S){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);p.add(m);return m}
+const ball=(r,c,x=0,y=0,z=0,p)=>{const m=mesh(new T.SphereGeometry(r,20,14),c,x,y,z,p);m.material.map=m.material.bumpMap=null;m.material.shininess=30;return m};
+function box(x,y,z,w,h,d,c){const bg=new T.BoxGeometry(w,h,d),uv=bg.attributes.uv,dims=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+for(let i=0;i<uv.count;i++){const[a,b]=dims[i/4|0];uv.setXY(i,uv.getX(i)*a/2,uv.getY(i)*b/2)}const m=mesh(bg,c,x,y,z);m.material=mat(c,c==0x2f4a46||c==0x394846?TX.brick:c==0xa9743f?TX.wood:c==0x8b93a8||c==0x47534f?TX.concrete:TX.metal);solids.push(new T.Box3(V(x-w/2,y-h/2,z-d/2),V(x+w/2,y+h/2,z+d/2)))}
+box(0,-.5,0,90,1,90,0x47534f);
+[[0,-45,90,1],[0,45,90,1],[-45,0,1,90],[45,0,1,90]].forEach(a=>box(a[0],3,a[1],a[2],6,a[3],0x2f4a46));
+// four sections: name, side x, side z, colour, rule
+const ZONES=[['Warehouse',-1,-1,0xa9743f,'The Lurker hears your voice.'],['Gallery',1,-1,0x8b93a8,'The Watcher moves when nobody looks.'],['Kennels',-1,1,0x6e4b3a,'The Hound smells movement. Hold still.'],['Nest',1,1,0x3f6b45,'The Weaver climbs. Run far.']];
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+[-1,1].forEach(d=>{for(const[at,len]of[[14,12],[35,20]]){box(d*at,2,0,len,4,.6,0x394846);box(0,2,d*at,.6,4,len,0x394846)}});
+ZONES.forEach(([nm,sx,sz,c],z)=>{const f=new T.Mesh(new T.PlaneGeometry(44,44),mat(new T.Color(c).multiplyScalar(.55),(t=>(t.repeat.set(14,14),t))(TX.concrete.clone())));f.rotation.x=-Math.PI/2;f.position.set(sx*22.5,.008,sz*22.5);f.material.map.needsUpdate=true;S.add(f);
+ for(let i=0;i<22;i++){const x=sx*(6+rnd()*35),zz=sz*(6+rnd()*35),h=.6+rnd()*(z==3?3.4:2),w=z==1?.8:z==2?3:1+rnd()*2,d=z==2?.5:z==1?.8:1+rnd()*2,tall=z==1?4:h;box(x,tall/2,zz,w,tall,d,c)}});
+const zoneOf=p=>Math.hypot(p.x,p.z)<7?-1:(p.x>0?1:0)+(p.z>0?2:0);
+// push a sphere out of every solid, preferring the side it came from
+function collide(p,prev,r){const q=p.clone();let n=null;for(const b of solids){const e=b.clone().expandByScalar(r);if(!e.containsPoint(q))continue;let best=null;
+for(const k of['x','y','z'])for(const[s,f]of[[-1,e.min[k]],[1,e.max[k]]]){const d=Math.abs(q[k]-f)+((prev[k]-f)*s>=-.001?0:10);if(!best||d<best.d)best={d,k,s,f}}
+q[best.k]=best.f;n=V();n[best.k]=best.s}return{q,n}}
+
+const hands=[0,1].map(i=>{const c=R.xr.getController(i);rig.add(c);const h={c,m:ball(.09,0x6b4a32),a:null,n:null,prev:V(),grip:false,item:null,hist:[],side:''};
+c.addEventListener('connected',e=>{h.pad=e.data.gamepad;h.side=e.data.handedness});
+c.addEventListener('squeezestart',()=>{h.grip=true;h.item=items.find(o=>!o.held&&o.m.position.distanceTo(h.m.position)<.35)||null;if(h.item)h.item.held=true});
+c.addEventListener('squeezeend',()=>{h.grip=false;const o=h.item;if(o){o.held=false;o.live=true;o.v.copy(h.hist.reduce((s,v)=>s.add(v),V()).divideScalar(h.hist.length||1)).multiplyScalar(1.4);h.item=null}});return h});
+
+const items=[];
+function item(kind,x,y,z){const m=kind=='gold'?mesh(new T.BoxGeometry(.3,.12,.15),0xf4c430,x,y,z):ball(.11,0xd9382c,x,y,z);const o={kind,m,home:V(x,y,z),start:V(x,y,z),v:V(),held:false,live:false};items.push(o);return o}
+for(let i=0;i<6;i++)item('tomato',2+(i%3)*.3,.15,1+(i>2)*.3);
+function monster(i){const g=new T.Group(),[,sx,sz]=ZONES[i];S.add(g);
+ const eye=(x,y,z,r,c)=>ball(r,c,x,y,z,g).material=new T.MeshBasicMaterial({color:c,fog:false});
+ const limb=(x,y,z,len,tilt,c)=>{const l=mesh(new T.CylinderGeometry(.07,.07,len,6),c,x,y,z,g);l.rotation.z=tilt;l.userData.leg=true};
+ if(i==0){ball(.45,0x1b1b22,0,1,0,g);ball(.3,0x25252e,0,1.6,.15,g);eye(-.11,1.66,.43,.06,0xff2015);eye(.11,1.66,.43,.06,0xff2015);ball(.15,0x5a0306,0,1.47,.34,g);[-1,1].forEach(s=>limb(s*.6,.65,.1,1.5,s*.35,0x1b1b22))}
+ if(i==1){mesh(new T.CylinderGeometry(.12,.25,2.2,8),0xd9d4c7,0,1.1,0,g);ball(.3,0xd9d4c7,0,2.35,0,g);eye(0,2.38,.27,.13,0xffffff);eye(0,2.38,.39,.05,0x000000);[-1,1].forEach(s=>limb(s*.3,1.2,0,1.8,s*.12,0xbdb6a6))}
+ if(i==2){ball(.42,0x4a1c14,0,.75,0,g).scale.set(1,.8,1.6);ball(.27,0x5c241a,0,.95,.75,g);eye(-.1,1,.99,.045,0xffb000);eye(.1,1,.99,.045,0xffb000);[-.45,.45].forEach(z=>[-1,1].forEach(s=>limb(s*.35,.35,z,.75,s*.25,0x2d100b)))}
+ if(i==3){ball(.5,0x14231a,0,.9,0,g);[-.18,-.06,.06,.18].forEach(x=>eye(x,1.05,.46,.04,0x66ff55));[-.4,-.13,.13,.4].forEach(z=>[-1,1].forEach(s=>limb(s*.75,.6,z,1.4,s*.9,0x1d3324)))}
+ const home=V(sx*30,0,sz*30);g.position.copy(home);return{g,home,goal:home.clone(),chase:0}}
+const mons=[0,1,2,3].map(monster);
+let heard=0,alive=0,best=0,age=0,zone=-1,note='Survive. Each section has its own monster.',noteT=8,analyser,buf;
+const cv=document.createElement('canvas');cv.width=512;cv.height=96;const g=cv.getContext('2d'),tex=new T.CanvasTexture(cv);
+const hud=new T.Mesh(new T.PlaneGeometry(.8,.15),new T.MeshBasicMaterial({map:tex,transparent:true,depthTest:false,fog:false}));hud.position.set(0,-.25,-1);hud.renderOrder=9;cam.add(hud);
+function say(t){note=t;noteT=4}
+let ac;
+function tone(f,d=.1,v=.2,type='sine',end=f){if(!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+d);a.gain.setValueAtTime(v,t);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}
+function buzz(h,v=.4,ms=25){const a=h.pad&&h.pad.hapticActuators&&h.pad.hapticActuators[0];if(a&&a.pulse)a.pulse(v,ms)}
+const fixtures=[],steel=0x4b4f52;
+for(let x=-36;x<=36;x+=12)for(let z=-36;z<=36;z+=12){const c=x*x+z*z<60?0xffe2b0:x<0?(z<0?0xffb45e:0xff7a50):(z<0?0xaac4ff:0x8dffa8);
+ mesh(new T.CylinderGeometry(.03,.03,2,4),steel,x,6,z);mesh(new T.ConeGeometry(.55,.4,10,1,true),steel,x,5,z).material.side=T.DoubleSide;
+ ball(.16,c,x,4.85,z).material=new T.MeshBasicMaterial({color:c});fixtures.push({x,z,c})}
+const spots=[0,1,2,3].map(()=>{const l=new T.SpotLight(0xffffff,2,24,1.15,.6,1);l.castShadow=true;l.shadow.mapSize.set(512,512);l.shadow.bias=-.002;l.shadow.camera.near=.5;S.add(l,l.target);return l});
+function lightUp(dim){fixtures.slice().sort((a,b)=>(a.x-head.x)**2+(a.z-head.z)**2-(b.x-head.x)**2-(b.z-head.z)**2).slice(0,4).forEach((f,i)=>{const l=spots[i];l.position.set(f.x,4.8,f.z);l.target.position.set(f.x,0,f.z);l.color.setHex(f.c);l.intensity=2*(1-dim*.7)*(dim&&Math.random()<.12?.15:1)})}
+// steel columns, roof beams and barrels
+for(let x=-30;x<=30;x+=20)for(let z=-30;z<=30;z+=20)box(x+4,3.5,z+4,.45,7,.45,steel);
+for(let v=-42;v<=42;v+=12)mesh(new T.BoxGeometry(90,.35,.3),steel,0,6.9,v+6);
+const roof=new T.Mesh(new T.PlaneGeometry(90,90),mat(0x22262a,TX.metal));roof.rotation.x=Math.PI/2;roof.position.y=7.1;S.add(roof);
+for(let i=0;i<48;i++){const x=(rnd()*76+8)*(rnd()<.5?-.5:.5),z=(rnd()*76+8)*(rnd()<.5?-.5:.5);if(Math.hypot(x,z)<8)continue;const col=[0x7a3b24,0x2f5d6b,0x6b6a3a][i%3];
+ mesh(new T.CylinderGeometry(.42,.42,1.15,14),col,x,.575,z).material=mat(col,TX.metal);[.3,.85].forEach(y=>mesh(new T.CylinderGeometry(.445,.445,.06,14),steel,x,y,z));
+ solids.push(new T.Box3(V(x-.4,0,z-.4),V(x+.4,1.15,z+.4)))}
+hands.forEach(h=>{for(let i=-1;i<=1;i++)ball(.038,0x8a6445,i*.055,0,-.09,h.m)});
+
+const peers=new Map(),links=[];let host=true,myId='me',sendT=0,fromHost=null,moving=false;const prevH=V();
+const arr=v=>[v.x,v.y,v.z].map(n=>+n.toFixed(2));
+function seen(id,d){if(id==myId)return;let p=peers.get(id);if(!p){p={m:[ball(.2,0x8a6445),ball(.09,0x8a6445),ball(.09,0x8a6445)]};[-1,1].forEach(i=>ball(.035,0xffffff,i*.08,.04,-.18,p.m[0]));peers.set(id,p);say('A friend joined!')}
+ p.d=d;p.t=performance.now();d.p.forEach((q,i)=>p.m[i].position.fromArray(q));p.m[0].rotation.y=d.y}
+function wire(c){links.push(c);c.on('data',d=>{if(host)seen(c.peer,d);else fromHost=d});c.on('close',()=>{links.splice(links.indexOf(c),1);if(!host){host=true;say('Host left.')}})}
+function join(room){if(!room||!window.Peer)return;const id='hushapes-'+room.toLowerCase().replace(/[^a-z0-9]/g,'');
+ const p=new Peer(id);p.on('open',i=>{myId=i;say('Room open. Tell your friends the code.')});p.on('connection',wire);
+ p.on('error',e=>{if(e.type!='unavailable-id')return say('Online failed: playing solo.');const q=new Peer();q.on('open',i=>{myId=i;host=false;wire(q.connect(id))})})}
+function mine(){return{p:[arr(head),...hands.map(h=>arr(h.m.position))],y:(d=>+Math.atan2(-d.x,-d.z).toFixed(2))(cam.getWorldDirection(V())),n:heard>0?1:0,mv:moving?1:0}}
+function net(dt){
+ if(fromHost){const d=fromHost;fromHost=null;for(const id in d.all)seen(id,d.all[id]);d.m.forEach((a,i)=>{mons[i].g.position.fromArray(a);mons[i].g.rotation.y=a[3];mons[i].chase=a[4]})}
+ for(const[id,p]of peers)if(performance.now()-p.t>4000){p.m.forEach(m=>S.remove(m));peers.delete(id)}
+ if((sendT-=dt)>0)return;sendT=.05;
+ let msg=mine();if(host){const all={[myId]:msg};peers.forEach((p,id)=>all[id]=p.d);msg={all,m:mons.map(m=>[...arr(m.g.position),m.g.rotation.y,m.chase])}}
+ links.forEach(c=>c.open&&c.send(msg))}
+let snap;const haze=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,
+uniforms:{map:{value:null},size:{value:new T.Vector2(1,1)},k:{value:0}},
+vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+fragmentShader:'uniform sampler2D map;uniform vec2 size;uniform float k;void main(){vec3 c=vec3(0.);for(int i=0;i<12;i++){float a=float(i)*2.39996,r=sqrt((float(i)+.5)/12.)*5.*k;c+=texture2D(map,(gl_FragCoord.xy+vec2(cos(a),sin(a))*r)/size).rgb;}gl_FragColor=vec4(c/12.,min(.7,k));}'}));
+haze.frustumCulled=false;haze.renderOrder=8;haze.visible=false;cam.add(haze);
+haze.onBeforeRender=()=>{const l=R.xr.getSession().renderState.baseLayer,w=l.framebufferWidth,h=l.framebufferHeight,u=haze.material.uniforms;
+ if(!snap||snap.image.width!=w){snap=new T.DataTexture(new Uint8Array(w*h*3),w,h,T.RGBFormat);snap.minFilter=snap.magFilter=T.LinearFilter;snap.needsUpdate=true;R.initTexture(snap);u.map.value=snap;u.size.value.set(w,h)}
+ R.copyFramebufferToTexture(new T.Vector2(),snap)};
+const blood=c=>new T.MeshBasicMaterial({color:c,transparent:true,opacity:.92,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+const wet=new T.MeshPhongMaterial({color:0x4a0205,shininess:90,specular:0x664444,polygonOffset:true,polygonOffsetFactor:-2}),stains=[],drops=[];
+function splat(x,y,z,r,wall){const m=new T.Mesh(new T.CircleGeometry(r,9),wet);m.position.set(x,y+Math.random()*.004,z);
+ if(wall)m.rotation.y=wall;else m.rotation.x=-Math.PI/2;m.scale.set(1,.4+Math.random()*.6,1);S.add(m);stains.push(m);if(stains.length>700)S.remove(stains.shift())}
+const pool=(x,z,r)=>{splat(x,.012,z,r);for(let i=0;i<14;i++)splat(x+(Math.random()-.5)*r*5,.012,z+(Math.random()-.5)*r*5,.03+Math.random()*r*.3)};
+for(let i=0;i<30;i++)pool(Math.random()*80-40,Math.random()*80-40,.25+Math.random()*.4);
+for(let i=0;i<120;i++){const x=Math.random()*88-44,y=.3+Math.random()*2.5;i%2?splat(x,y,-44.48,.05+Math.random()*.3,.001):splat(-44.48,y,x,.05+Math.random()*.3,Math.PI/2)}
+const red=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,uniforms:{k:{value:0}},
+vertexShader:'varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
+fragmentShader:'uniform float k;varying vec2 v;void main(){float n=sin(v.x*23.)*sin(v.y*17.)+sin(v.x*9.+v.y*31.);gl_FragColor=vec4(.3,0.,.01,k*clamp(.55+length(v)*.4+n*.15,0.,.95));}'}));
+red.frustumCulled=false;red.renderOrder=8.5;red.visible=false;cam.add(red);
+let hurt=0;
+function gore(){hurt=1;pool(head.x,head.z,.7);tone(160,.35,.6,'square',30);setTimeout(()=>tone(80,.6,.5,'sawtooth',25),120);
+ for(let i=0;i<50;i++){const m=ball(.015+Math.random()*.03,0x8a0509,head.x,head.y,head.z-.3);drops.push({m,v:V(Math.random()*4-2,Math.random()*3,Math.random()*4-2)})}}
+function bleed(dt){hurt=Math.max(0,hurt-dt*.35);red.material.uniforms.k.value=hurt;red.visible=hurt>0;
+ for(let i=drops.length-1;i>=0;i--){const d=drops[i];d.v.y-=9.8*dt;d.m.position.addScaledVector(d.v,dt);const p=d.m.position;if(p.y<.02){splat(p.x,.012,p.z,.04+Math.random()*.06);S.remove(d.m);drops.splice(i,1)}}}
+const clock=t=>`${t/60|0}:${String(t%60|0).padStart(2,'0')}`;
+const lantern=new T.PointLight(0xffc98a,.7,11);lantern.position.set(0,.1,-.3);cam.add(lantern);
+const dp=new Float32Array(900).map(()=>Math.random()*16-8),dg=new T.BufferGeometry();dg.setAttribute('position',new T.BufferAttribute(dp,3));
+const dust=new T.Points(dg,new T.PointsMaterial({color:0x8a949c,size:.025,transparent:true,opacity:.6}));S.add(dust);
+function draw(){dust.position.set(head.x+Math.sin(performance.now()/4000),1.5,head.z+Math.cos(performance.now()/5000));lantern.intensity=Math.random()<.02?.35:.7;g.clearRect(0,0,512,96);g.fillStyle='#fff';g.textAlign='center';g.font='bold 28px sans-serif';g.fillText(`${zone<0?'Safe circle':ZONES[zone][0]}   ${clock(alive)}   Best ${clock(best)}`,256,36);g.font='24px sans-serif';g.fillText(noteT>0?note:'',256,76);tex.needsUpdate=true}
+
+const vel=V();let last=0,head=V();
+function respawn(){rig.position.set(0,1,3);vel.set(0,0,0);fresh=true}
+rig.position.set(0,0,3);
+function headPos(){rig.updateMatrixWorld(true);const c=R.xr.getCamera(cam);return V().setFromMatrixPosition(cam.matrixWorld)}
+
+// Movement ported from the GorillaLocomotion Player.cs (Another Axiom), settings from Gorilla Rig.prefab
+const L={hist:8,arm:1.5,unstick:1,limit:.4,max:6.5,mult:1.1,r:.05,slide:.03,p:.995,head:.15};
+const velH=[],avg=V(),lastPos=V(),lastHead=V();let vi=0,fresh=true,turned=false;
+const ray=new T.Ray(),hitP=V();
+function sphereCast(start,r,dir,dist){const d=dir.clone().normalize();if(!d.lengthSq())return null;let best=null;
+ for(const b of solids){const e=b.clone().expandByScalar(r);if(e.containsPoint(start))continue;ray.set(start,d);if(!ray.intersectBox(e,hitP))continue;
+  const t=hitP.distanceTo(start);if(t>dist||best&&t>=best.distance)continue;
+  let n,m=1e9;for(const k of['x','y','z'])for(const[s,f]of[[-1,e.min[k]],[1,e.max[k]]]){const q=Math.abs(hitP[k]-f);if(q<m){m=q;n=V();n[k]=s}}
+  best={distance:t,normal:n,point:hitP.clone().addScaledVector(n,-r)}}
+ return best}
+function cast(start,r,move,p){const len=move.length(),h=sphereCast(start,r*p,move,len+r*(1-p));
+ if(h){let end=h.point.clone().addScaledVector(h.normal,r);const to=end.clone().sub(start),inner=sphereCast(start,r*p*p,to,to.length()+r*(1-p*p));
+  if(inner)return{end:start.clone().addScaledVector(to.normalize(),Math.max(0,h.distance-r*(1-p*p))),n:inner.normal};
+  const rc=sphereCast(start,0,to,to.length()+r*p*p*.999);return rc?{end:start.clone(),n:rc.normal}:{end,n:h.normal}}
+ const rc=sphereCast(start,0,move,len+r*p*.999);return rc?{end:start.clone(),n:rc.normal}:null}
+function iterate(start,r,move,p,single){const h=cast(start,r*1,move,p);
+ if(h){const first=h.end,target=start.clone().add(move),slide=target.clone().sub(first).projectOnPlane(h.n).multiplyScalar(single?.001:L.slide);
+  const a=cast(first,r,slide,p*p);if(a)return a.end;const from=first.clone().add(slide),b=cast(from,r,target.clone().sub(from),p*p*p);return b?b.end:first}
+ const s=cast(start,r*p*.66,move.clone().setLength(move.length()+r*p*.34),p*.66);return s?start.clone():null}
+function handPos(h){const d=h.c.getWorldPosition(V()).sub(head);if(d.length()>L.arm)d.setLength(L.arm);return d.add(head)}
+
+function move(dt){
+ rig.updateMatrixWorld(true);head=headPos();
+ if(fresh){hands.forEach(h=>{h.last=handPos(h);h.was=false});lastHead.copy(head);lastPos.copy(rig.position);velH.length=0;avg.set(0,0,0);fresh=false}
+ // rigidbody: gravity, then the body below the head
+ vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt);head.addScaledVector(vel,dt);
+ const body=head.clone();body.y-=.35;const hit=collide(body,V(lastHead.x,lastHead.y-.35,lastHead.z),.15);
+ if(hit.n){const d=hit.q.sub(body);rig.position.add(d);head.add(d);const into=vel.dot(hit.n);if(into<0)vel.addScaledVector(hit.n,-into);if(hit.n.y>0){vel.x*=.9;vel.z*=.9}}
+ rig.updateMatrixWorld(true);
+ const gravity=V(0,-2*9.8*dt*dt,0),first=[V(),V()],col=[false,false];
+ hands.forEach((h,i)=>{const cur=handPos(h),end=iterate(h.last,L.r,cur.clone().sub(h.last).add(gravity),L.p,true);
+  if(end){first[i]=(h.was?h.last:end).clone().sub(cur);vel.set(0,0,0);col[i]=true}});
+ const both=(col[0]||hands[0].was)&&(col[1]||hands[1].was);
+ let body_=first[0].add(first[1]);if(both)body_.multiplyScalar(.5);
+ const headMove=head.clone().add(body_).sub(lastHead),hEnd=iterate(lastHead,L.head,headMove,L.p,false);
+ if(hEnd){body_=hEnd.sub(lastHead);const d=head.clone().sub(lastHead).add(body_);if(sphereCast(lastHead,0,d,d.length()+L.head*L.p*.999))body_=lastHead.clone().sub(head)}
+ rig.position.add(body_);rig.updateMatrixWorld(true);head.add(body_);lastHead.copy(head);
+ hands.forEach((h,i)=>{const cur=handPos(h),end=iterate(h.last,L.r,cur.clone().sub(h.last),L.p,!both);
+  if(end){h.last.copy(end);col[i]=true}else h.last.copy(cur)});
+ // velocity history, used for jumping
+ const v=rig.position.clone().sub(lastPos).divideScalar(dt);vi=(vi+1)%L.hist;avg.addScaledVector(v.clone().sub(velH[vi]||V()),1/L.hist);velH[vi]=v;lastPos.copy(rig.position);
+ if((col[0]||col[1])&&avg.length()>L.limit){vel.copy(avg).multiplyScalar(L.mult);if(vel.length()>L.max)vel.setLength(L.max)}
+ hands.forEach((h,i)=>{const cur=handPos(h);
+  if(col[i]&&cur.distanceTo(h.last)>L.unstick){const d=cur.clone().sub(head);if(!sphereCast(head,L.r*L.p,d,d.length()-L.r)){h.last.copy(cur);col[i]=false}}
+  if(col[i]&&!h.was){buzz(h,.5);tone(110,.08,.15,'triangle',50)}
+  h.was=col[i];h.hist.push(cur.clone().sub(h.prev).divideScalar(dt));if(h.hist.length>5)h.hist.shift();h.prev.copy(cur);h.m.position.copy(h.last)});
+ const r=hands.find(h=>h.side=='right');if(r&&r.pad){const x=r.pad.axes[2]||0;if(Math.abs(x)>.7&&!turned){const a=-Math.sign(x)*Math.PI/6,o=rig.position.clone().sub(head);o.applyAxisAngle(V(0,1,0),a);rig.position.copy(head).add(o);rig.rotation.y+=a;vel.applyAxisAngle(V(0,1,0),a);fresh=true;turned=true}if(Math.abs(x)<.3)turned=false}
+ if(head.y<-5)respawn()}
+
+function think(m,i,dt,players){const p=m.g.position,[,sx,sz]=ZONES[i];let q=null,d=1e9;
+ for(const u of players){if(zoneOf(u.pos)!=i)continue;const k=Math.hypot(u.pos.x-p.x,u.pos.z-p.z);if(k<d){d=k;q=u}}
+ let hunt=false,frozen=false,speed=1.3;
+ if(i==0){const loud=players.find(u=>u.n&&zoneOf(u.pos)==0);if(loud){q=loud;hunt=true}else hunt=d<6;if(hunt)speed=3.6}
+ if(i==1&&q){frozen=players.some(u=>{const x=p.x-u.pos.x,z=p.z-u.pos.z;return(-Math.sin(u.y)*x-Math.cos(u.y)*z)/(Math.hypot(x,z)||1)>.6&&Math.hypot(x,z)<20});hunt=d<20;if(hunt)speed=4.2}
+ if(i==2){hunt=q&&(d<3||q.mv&&d<20);if(hunt)speed=3.8}
+ if(i==3){hunt=d<15;if(hunt)speed=3.2}
+ m.chase=hunt&&!frozen?1:0;const rise=i==3&&hunt?Math.min(q.pos.y-.5,5):0;p.y+=Math.max(-3*dt,Math.min(2*dt,Math.max(0,rise)-p.y));
+ if(frozen)return;
+ if(!hunt&&Math.hypot(p.x-m.goal.x,p.z-m.goal.z)<2)m.goal.set(sx*(5+Math.random()*36),0,sz*(5+Math.random()*36));
+ const t=hunt?q.pos:m.goal,old=p.clone(),dir=V(t.x-p.x,0,t.z-p.z);if(dir.length()<.1)return;dir.normalize();m.g.rotation.y=Math.atan2(dir.x,dir.z);
+ p.addScaledVector(dir,speed*(1+Math.min(age/900,.15))*dt);
+ const up=V(0,.6,0),hit=collide(p.clone().add(up),old.clone().add(up),.45);
+ if(hit.n){p.copy(hit.q.sub(up));const side=V(-dir.z,0,dir.x);p.addScaledVector(side,speed*.6*dt);if(!hunt)m.goal.copy(p)}
+ p.x=sx*Math.max(1,Math.min(44,p.x*sx));p.z=sz*Math.max(1,Math.min(44,p.z*sz));
+ const r=Math.hypot(p.x,p.z);if(r<8){p.x*=8/r;p.z*=8/r}}
+function game(dt){
+ for(const o of items){const p=o.m.position;
+  if(o.held){const h=hands.find(h=>h.item==o);if(h)p.copy(h.m.position);o.live=true}
+  else if(o.live){const old=p.clone();o.v.y-=9.8*dt;p.addScaledVector(o.v,dt);if(collide(p,old,.08).n){p.copy(o.home);o.live=false}}}
+ let loud=0;if(analyser){analyser.getByteTimeDomainData(buf);for(const v of buf)loud+=((v-128)/128)**2;loud=Math.sqrt(loud/buf.length)}
+ if(loud>.08)heard=5;heard-=dt;noteT-=dt;age+=dt;alive+=dt;best=Math.max(best,alive);
+ moving=Math.hypot(head.x-prevH.x,head.z-prevH.z)/dt>.8;prevH.copy(head);
+ const z=zoneOf(head);if(z!=zone){zone=z;say(z<0?'Nothing can reach you here.':ZONES[z][4])}
+ if(host){const players=[mine(),...[...peers.values()].map(p=>p.d)].map(u=>({...u,pos:V(...u.p[0])}));mons.forEach((m,i)=>think(m,i,dt,players))}
+ let dist=1e9;
+ mons.forEach((m,i)=>{const p=m.g.position,k=Math.hypot(head.x-p.x,head.z-p.z);dist=Math.min(dist,k);
+  m.g.children.filter(c=>c.userData.leg).forEach((l,j)=>l.rotation.x=m.chase?Math.sin(performance.now()/110+j*2)*.6:0);
+  if(zone==i&&k<1&&Math.abs(head.y-p.y-1)<1.6){tone(700,.7,.5,'sawtooth',60);hands.forEach(h=>{buzz(h,1,400);if(h.item){h.item.held=false;h.item=null}});gore();say(`Caught after ${clock(alive)}.`);alive=0;respawn();zone=-1;if(host)p.copy(m.home)}});
+ if(dist<10&&(beat-=dt)<0){beat=.25+dist*.09;tone(65,.15,.5,'sine',35)}
+ const near01=Math.max(0,Math.min(1,(9-dist)/7));amb.intensity=.28-.2*near01;S.fog.far=32-20*near01;S.fog.near=3-2.5*near01;
+ lightUp(near01);
+ haze.material.uniforms.k.value=Math.max(0,Math.min(1,(5-dist)/3.5));haze.visible=dist<5;
+ net(dt);bleed(dt);draw()}
+let beat=0;
+R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+S.traverse(o=>{if(o.isMesh&&(o.material.isMeshPhongMaterial||o.material.isMeshLambertMaterial))o.castShadow=o.receiveShadow=true});roof.castShadow=false;
+R.setAnimationLoop(t=>{const dt=Math.min((t-last)/1000,.033)||.011;last=t;if(R.xr.isPresenting){move(dt);game(dt)}R.render(S,cam)});
+
+let joined=false;
+go.onclick=async()=>{let step='asking for VR';try{
+ if(!navigator.xr)throw Error('Open this https link in your headset’s browser.');
+ // ask right away, while the button press still counts
+ const s=await navigator.xr.requestSession('immersive-vr');
+ R.xr.setReferenceSpaceType('local');
+ step='preparing graphics';await R.getContext().makeXRCompatible();
+ step='starting the screen';R.domElement.style.display='block';await R.xr.setSession(s);respawn();if(!joined){joined=true;join(code.value)}
+ step='starting sound';
+ ac=ac||new AudioContext();ac.resume();try{const a=ac,m=await navigator.mediaDevices.getUserMedia({audio:true});analyser=a.createAnalyser();buf=new Uint8Array(analyser.fftSize);a.createMediaStreamSource(m).connect(analyser)}catch(e){say('Mic off: it can only see you.')}
+}catch(e){let ok='unknown';try{ok=await navigator.xr.isSessionSupported('immersive-vr')}catch(x){}
+ const info=' | VR supported: '+ok+' | in frame: '+(self!==top)+' | '+navigator.userAgent;msg.textContent='Could not start VR while '+step+': '+e.name+'. '+e.message+' (version 6)'+info}};
+</script>
